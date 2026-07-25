@@ -1,4 +1,4 @@
-    # Activation
+# Activation
 
 Activation functions introduce **non-linearity** into an otherwise linear chain of affine transformations. Without them, no matter how many layers we stack, the network remains a single linear map and cannot separate non-linearly separable data.
 
