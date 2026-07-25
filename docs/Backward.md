@@ -44,7 +44,8 @@ $$a_j = \frac{e^{z_j}}{\sum_k e^{z_k}}$$
 
 The partial derivative has two cases:
 
-$$\frac{\partial a_j}{\partial z_i} = \begin{cases} a_j(1 - a_j) & \text{if } i = j \\ -a_j a_i & \text{if } i \neq j \end{cases}$$
+- When $i = j$: $\displaystyle\frac{\partial a_j}{\partial z_i} = a_j(1 - a_j)$
+- When $i \neq j$: $\displaystyle\frac{\partial a_j}{\partial z_i} = -a_j a_i$
 
 In matrix form: $\partial A / \partial Z = \text{diag}(a) - aa^T$.
 

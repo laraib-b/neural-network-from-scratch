@@ -25,7 +25,8 @@ ReLU acts as a **half-space gate**. For each neuron, every input point where the
 
 ReLU is not differentiable at $z = 0$, but we use the subgradient convention:
 
-$$\frac{\partial f}{\partial z} = \begin{cases} 1 & \text{if } z > 0 \\ 0 & \text{if } z \leq 0 \end{cases}$$
+- When $z > 0$: $\displaystyle\frac{\partial f}{\partial z} = 1$
+- When $z \leq 0$: $\displaystyle\frac{\partial f}{\partial z} = 0$
 
 ```python
 def relu_derivative(Z):

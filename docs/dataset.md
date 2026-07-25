@@ -52,7 +52,8 @@ This maps all inputs into $[0, 1]$, stabilizing gradient magnitudes during train
 
 Integer labels $y \in \{0, \ldots, 9\}$ are converted to one-hot vectors $Y \in \mathbb{R}^{N \times 10}$:
 
-$$Y_{ik} = \begin{cases} 1 & \text{if } y_i = k \\ 0 & \text{otherwise} \end{cases}$$
+- $Y_{ik} = 1$ when $y_i = k$
+- $Y_{ik} = 0$ otherwise
 
 Implementation uses vectorized fancy indexing—no per-sample loop:
 
