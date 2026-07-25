@@ -1,0 +1,53 @@
+\documentclass[12pt,titlepage]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{hyperref}
+\usepackage{geometry}
+\usepackage{parskip}
+\geometry{a4paper, margin=1in}
+
+\title{\Huge \textbf{Neural Network From Scratch}}
+\author{<!-- TODO: your name -->}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+% TODO: UAT motivation, Fashion-MNIST, width-scaling findings
+\end{abstract}
+
+\section{Dataset}
+% TODO
+
+\section{Architecture}
+% TODO: 784 -> H -> 10, ReLU + Softmax
+
+\section{Loss and Optimization}
+% TODO: Categorical cross-entropy, mini-batch gradient descent
+
+\section{Back Propagation}
+% TODO
+
+\section{Width Scaling Experiments}
+% TODO: hardware ceiling + generalization results
+
+\begin{figure}[h]
+  \centering
+  % \includegraphics[width=\textwidth]{plots/hardware_ceiling.png}
+  \caption{Hardware ceiling: time per epoch and peak memory vs. hidden layer width.}
+\end{figure}
+
+\begin{figure}[h]
+  \centering
+  % \includegraphics[width=\textwidth]{plots/generalization_curve.png}
+  \caption{Generalization: train and test accuracy vs. hidden layer width.}
+\end{figure}
+
+\section{Conclusion}
+% TODO
+
+\end{document}
