@@ -6,10 +6,12 @@
 \usepackage{hyperref}
 \usepackage{geometry}
 \usepackage{parskip}
+\usepackage{booktabs}
+\usepackage{float}
 \geometry{a4paper, margin=1in}
 
 \title{\Huge \textbf{Neural Network From Scratch}}
-\author{<!-- TODO: your name -->}
+\author{Laraib}
 \date{}
 
 \begin{document}
@@ -17,37 +19,187 @@
 \maketitle
 
 \begin{abstract}
-% TODO: UAT motivation, Fashion-MNIST, width-scaling findings
+The Universal Approximation Theorem (UAT) for one-hidden-layer ReLU networks states that a feedforward network with a single hidden layer of Rectified Linear Unit (ReLU) neurons can approximate any continuous function on a compact domain to arbitrary accuracy---provided the hidden layer is wide enough. Depth is not required; width alone can, in principle, carry the full expressive power.
+
+This project empirically investigates that claim by building a single-hidden-layer neural network entirely from scratch using only Python's NumPy library. No automatic differentiation, no deep-learning frameworks, and no pre-built layer abstractions are used. Every forward pass, loss evaluation, backward pass, and parameter update is implemented manually with explicit matrix calculus.
+
+The classification task is Fashion-MNIST: 28$\times$28 grayscale images of clothing items across 10 classes. The network architecture is fixed at \textbf{784 $\rightarrow$ H $\rightarrow$ 10}, where $H$ is the only structural knob we scale. Two experiments drive the analysis: a generalization sweep over $H \in \{32, 64, 128, 256, 512, 1024\}$, and a hardware ceiling probe on Google Colab that succeeded up to $H = 8192$ before exhausting RAM at $H = 16384$.
 \end{abstract}
 
 \section{Dataset}
-% TODO
+
+\subsection{Fashion-MNIST}
+
+This project uses \textbf{Fashion-MNIST}, a drop-in replacement for the original MNIST handwritten-digit dataset. Instead of digits 0--9, Fashion-MNIST contains 10 classes of clothing and accessories (T-shirt/top, Trouser, Pullover, Dress, Coat, Sandal, Shirt, Sneaker, Bag, Ankle boot). Each example is a 28$\times$28 grayscale image (784 pixels) with a single integer label in $\{0, \ldots, 9\}$.
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{@{}lr@{}}
+    \toprule
+    Split & Samples \\
+    \midrule
+    Training & 60{,}000 \\
+    Test & 10{,}000 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Fashion-MNIST split sizes.}
+\end{table}
+
+\subsection{Preprocessing}
+
+All preprocessing is performed with NumPy only:
+\begin{enumerate}
+  \item \textbf{Flattening:} each $28 \times 28$ image is reshaped into a row vector, giving $X \in \mathbb{R}^{N \times 784}$.
+  \item \textbf{Normalization:} pixel values are cast to \texttt{float32} and scaled by $1/255$, mapping inputs into $[0, 1]$.
+  \item \textbf{One-hot encoding:} integer labels $y \in \{0, \ldots, 9\}$ are converted to $Y \in \mathbb{R}^{N \times 10}$ with $Y_{ik} = 1$ when $y_i = k$ and $Y_{ik} = 0$ otherwise.
+\end{enumerate}
+
+Fashion-MNIST is harder than digit MNIST: classes share visual structure, boundaries are fuzzier, and a linear classifier achieves only $\sim$84\% accuracy. That makes it a direct testbed for whether sufficient hidden width can learn non-linear decision boundaries in 784-dimensional space.
 
 \section{Architecture}
-% TODO: 784 -> H -> 10, ReLU + Softmax
+
+\subsection{Layers: 784 $\rightarrow$ H $\rightarrow$ 10}
+
+The network has exactly one hidden layer:
+\begin{center}
+  Input (784) $\rightarrow$ Dense + ReLU $\rightarrow$ Hidden ($H$) $\rightarrow$ Dense + Softmax $\rightarrow$ Output (10)
+\end{center}
+
+\textbf{Hidden layer:}
+\begin{equation}
+  Z_1 = X W_1 + b_1, \qquad W_1 \in \mathbb{R}^{784 \times H}, \qquad A_1 = \max(0, Z_1)
+\end{equation}
+
+\textbf{Output layer:}
+\begin{equation}
+  Z_2 = A_1 W_2 + b_2, \qquad W_2 \in \mathbb{R}^{H \times 10}
+\end{equation}
+
+followed by Softmax to produce class probabilities $A_2$. Total parameters: $795H + 10$, dominated by the $784 \times H$ weight matrix $W_1$. Memory and compute scale linearly with $H$.
+
+\subsection{Weight Initialization}
+
+ReLU zeroes out roughly half the pre-activations on average, so we use \textbf{He (Kaiming) initialization}:
+\begin{equation}
+  W \sim \mathcal{N}\!\left(0,\; \sqrt{\frac{2}{n_{\text{in}}}}\right)
+\end{equation}
+Biases are initialized to zero. Without activation functions, stacked affine layers collapse into a single affine map; ReLU breaks this linear chain and enables non-linear boundaries.
+
+\subsection{Activation Functions}
+
+\textbf{ReLU} in the hidden layer applies $f(z) = \max(0, z)$ element-wise. Its subgradient is
+\begin{itemize}
+  \item $\partial f / \partial z = 1$ when $z > 0$
+  \item $\partial f / \partial z = 0$ when $z \leq 0$
+\end{itemize}
+During backpropagation this becomes a binary mask that gates which error signals flow backward.
+
+\textbf{Softmax} at the output converts logits into a valid probability distribution:
+\begin{equation}
+  \text{softmax}(z_j) = \frac{e^{z_j}}{\sum_{k=1}^{10} e^{z_k}}
+\end{equation}
+For numerical stability we subtract the row-wise maximum before exponentiating. Softmax pairs naturally with Categorical Cross-Entropy; together they yield a clean output-layer gradient (Section~\ref{sec:backprop}).
 
 \section{Loss and Optimization}
-% TODO: Categorical cross-entropy, mini-batch gradient descent
+
+\subsection{Categorical Cross-Entropy}
+
+For $K$ classes with one-hot targets, the loss for a single sample is
+\begin{equation}
+  L_i = -\sum_{k=1}^{K} y_{ik} \log(\hat{y}_{ik})
+\end{equation}
+Since $y$ is one-hot, only the true class contributes: $L_i = -\log(\hat{y}_{i,c})$. For a batch of $N$ samples we take the mean. We clip predictions with $\varepsilon = 10^{-10}$ to avoid $\log(0)$.
+
+Mean Squared Error is a poor fit for classification: it treats labels as real numbers, gives weak gradients for confident wrong predictions, and does not pair cleanly with Softmax.
+
+\subsection{Training Setup}
+
+\begin{itemize}
+  \item Optimizer: mini-batch gradient descent
+  \item Learning rate: $\eta = 0.01$
+  \item Batch size: 64
+  \item Epochs: 20 (generalization sweep); 1 (hardware ceiling probe)
+  \item Implementation: fully vectorized NumPy; loops only over epochs and mini-batches
+\end{itemize}
 
 \section{Back Propagation}
-% TODO
+\label{sec:backprop}
+
+Backpropagation applies the multivariate chain rule over the computational graph in reverse. The key result at the output layer is that Softmax and Cross-Entropy combine into a single subtraction:
+\begin{equation}
+  \frac{\partial L}{\partial Z_2} = \frac{1}{N}(A_2 - Y)
+\end{equation}
+
+From there, gradients propagate backward through the output dense layer, the ReLU mask, and the hidden dense layer:
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    Variable & Formula & Shape \\
+    \midrule
+    $dZ_2$ & $A_2 - Y$ & $(N, 10)$ \\
+    $dW_2$ & $A_1^T \cdot dZ_2 \;/\; m$ & $(H, 10)$ \\
+    $db_2$ & $\sum dZ_2 \;/\; m$ & $(1, 10)$ \\
+    $dA_1$ & $dZ_2 \cdot W_2^T$ & $(N, H)$ \\
+    $dZ_1$ & $dA_1 \odot \mathbb{1}[Z_1 > 0]$ & $(N, H)$ \\
+    $dW_1$ & $X^T \cdot dZ_1 \;/\; m$ & $(784, H)$ \\
+    $db_1$ & $\sum dZ_1 \;/\; m$ & $(1, H)$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Gradient summary for one mini-batch of size $m$.}
+\end{table}
+
+Parameters are updated as $W \leftarrow W - \eta \cdot dW$ and $b \leftarrow b - \eta \cdot db$.
 
 \section{Width Scaling Experiments}
-% TODO: hardware ceiling + generalization results
 
-\begin{figure}[h]
+\subsection{Generalization Sweep}
+
+We trained for 20 epochs at $H \in \{32, 64, 128, 256, 512, 1024\}$. Test accuracy rose from $\sim$85.0\% at $H = 32$ to $\sim$86.6\% at $H = 1024$, with a modest train--test gap ($\sim$2\%) throughout. Wider networks improve performance, but with diminishing returns.
+
+At $H = 1024$, final training loss reached approximately 0.33 (down from $\sim$0.64 at epoch 1), with train accuracy $\sim$88.6\% and test accuracy $\sim$86.6\%.
+
+\begin{figure}[H]
   \centering
-  % \includegraphics[width=\textwidth]{plots/hardware_ceiling.png}
-  \caption{Hardware ceiling: time per epoch and peak memory vs. hidden layer width.}
+  \includegraphics[width=\textwidth]{plots/plot2.jpg}
+  \caption{Generalization: train and test accuracy vs.\ hidden layer width.}
+  \label{fig:generalization}
 \end{figure}
 
-\begin{figure}[h]
+\subsection{Hardware Ceiling Probe}
+
+On Google Colab, hidden widths were doubled from 1024 upward with 1 epoch per configuration. Peak memory grew roughly linearly with $H$:
+
+\begin{table}[H]
   \centering
-  % \includegraphics[width=\textwidth]{plots/generalization_curve.png}
-  \caption{Generalization: train and test accuracy vs. hidden layer width.}
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+    Width $H$ & Result & Time (1 epoch) & Peak memory \\
+    \midrule
+    1024 & OK & 22.1\,s & 1{,}356\,MB \\
+    2048 & OK & 44.8\,s & 2{,}510\,MB \\
+    4096 & OK & 84.7\,s & 4{,}816\,MB \\
+    8192 & OK & 186.8\,s & 9{,}430\,MB \\
+    16384 & \textbf{RAM crash} & --- & --- \\
+    \bottomrule
+  \end{tabular}
+  \caption{Hardware ceiling probe on Google Colab.}
+\end{table}
+
+The last successful width was $H = 8192$; at $H = 16384$ the Colab runtime exhausted available RAM ($\sim$12\,GB allocated). This defines the empirical hardware ceiling for this implementation.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{plots/plot1.jpg}
+  \caption{Hardware ceiling: time per epoch and peak memory vs.\ hidden layer width.}
+  \label{fig:hardware}
 \end{figure}
 
 \section{Conclusion}
-% TODO
+
+A shallow, wide ReLU network built entirely from NumPy can learn a non-trivial visual classification task from first principles. The UAT guarantees expressive power in principle; our experiments show that on Fashion-MNIST, width helps generalization only modestly beyond a few hundred neurons under a fixed training budget. In practice, scaling width is bounded not by theory alone but by the physical memory and compute of the machine---on Colab, that ceiling was $H = 8192$ before RAM exhaustion at $H = 16384$.
+
+The full implementation, derivations, and notebook are available in the project repository: \url{https://github.com/laraib-b/neural-network-from-scratch}.
 
 \end{document}
